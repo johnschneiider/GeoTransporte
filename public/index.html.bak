@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>RouteOptimizer</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --primary: #000;
+      --accent: #06c167;
+      --accent-dark: #05a456;
+      --danger: #e63946;
+      --bg: #f8f9fa;
+      --surface: #fff;
+      --surface-secondary: #f0f0f0;
+      --text: #1a1a1a;
+      --text-secondary: #6b7280;
+      --border: #e5e7eb;
+      --shadow: 0 4px 20px rgba(0,0,0,0.12);
+      --radius: 16px;
+      --radius-sm: 12px;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .app-container {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      background: var(--surface);
+    }
+
+    .header {
+      background: var(--surface);
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      z-index: 100;
+    }
+
+    .header-title {
+      font-size: 20px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .header-title svg {
+      width: 28px;
+      height: 28px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .map-container {
+      flex: 1;
+      position: relative;
+      min-height: 35vh;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+
+    .route-info-bar {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      box-shadow: var(--shadow);
+      display: none;
+      z-index: 1000;
+    }
+
+    .route-info-bar.active {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .route-stat {
+      text-align: center;
+      flex: 1;
+    }
+
+    .route-stat-value {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .route-stat-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .route-stat-divider {
+      width: 1px;
+      height: 32px;
+      background: var(--border);
+    }
+
+    .bottom-panel {
+      background: var(--surface);
+      border-radius: var(--radius) var(--radius) 0 0;
+      box-shadow: 0 -4px 30px rgba(0,0,0,0.1);
+      max-height: 60vh;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.3s ease;
+    }
+
+    .bottom-panel.collapsed {
+      transform: translateY(calc(100% - 80px));
+    }
+
+    .panel-handle {
+      width: 40px;
+      height: 5px;
+      background: var(--border);
+      border-radius: 3px;
+      margin: 12px auto;
+    }
+
+    .panel-content {
+      padding: 0 20px 20px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .input-section {
+      margin-bottom: 20px;
+    }
+
+    .input-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .address-input-wrapper {
+      position: relative;
+    }
+
+    .address-input {
+      width: 100%;
+      padding: 16px;
+      padding-left: 48px;
+      border: 2px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 16px;
+      background: var(--surface-secondary);
+      transition: all 0.2s;
+    }
+
+    .address-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: var(--surface);
+    }
+
+    .input-icon {
+      position: absolute;
+      left: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 20px;
+      height: 20px;
+      color: var(--text-secondary);
+    }
+
+    .autocomplete-dropdown {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow);
+      max-height: 250px;
+      overflow-y: auto;
+      z-index: 100;
+      display: none;
+    }
+
+    .autocomplete-dropdown.active {
+      display: block;
+    }
+
+    .autocomplete-item {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .autocomplete-item:hover {
+      background: var(--surface-secondary);
+    }
+
+    .autocomplete-item:last-child {
+      border-bottom: none;
+    }
+
+    .autocomplete-item-text {
+      font-size: 15px;
+      color: var(--text);
+    }
+
+    .autocomplete-item-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .addresses-list {
+      margin-bottom: 20px;
+    }
+
+    .address-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      background: var(--surface-secondary);
+      border-radius: var(--radius-sm);
+      margin-bottom: 8px;
+    }
+
+    .address-number {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .address-text {
+      flex: 1;
+      font-size: 14px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .address-delete {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--danger);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 24px;
+      color: var(--text-secondary);
+    }
+
+    .empty-state-icon {
+      font-size: 40px;
+      margin-bottom: 8px;
+    }
+
+    .btn-optimize {
+      width: 100%;
+      padding: 18px;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-optimize:hover {
+      background: var(--accent-dark);
+    }
+
+    .btn-optimize:disabled {
+      background: var(--border);
+      cursor: not-allowed;
+    }
+
+    .copilot-panel {
+      display: none;
+    }
+
+    .copilot-panel.active {
+      display: block;
+    }
+
+    .copilot-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .copilot-title {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .copilot-close {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: none;
+      background: var(--surface-secondary);
+      cursor: pointer;
+      font-size: 18px;
+    }
+
+    .next-stop-card {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%);
+      color: white;
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    .next-stop-label {
+      font-size: 12px;
+      opacity: 0.9;
+      margin-bottom: 4px;
+    }
+
+    .next-stop-address {
+      font-size: 17px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+
+    .next-stop-stats {
+      display: flex;
+      gap: 20px;
+    }
+
+    .next-stop-stat {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      opacity: 0.95;
+    }
+
+    .copilot-actions {
+      display: flex;
+      gap: 12px;
+    }
+
+    .btn-deliver {
+      flex: 2;
+      padding: 16px;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-recalc {
+      flex: 1;
+      padding: 16px;
+      background: var(--surface-secondary);
+      color: var(--text);
+      border: none;
+      border-radius: var(--radius-sm);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      flex-direction: column;
+    }
+
+    .loading-overlay.active {
+      display: flex;
+    }
+
+    .loading-spinner {
+      width: 48px;
+      height: 48px;
+      border: 4px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .loading-text {
+      margin-top: 16px;
+      font-size: 15px;
+      color: var(--text-secondary);
+    }
+
+    .leaflet-popup-content-wrapper {
+      border-radius: var(--radius-sm);
+    }
+
+    .custom-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .marker-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 3px solid white;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+
+    .marker-dot.start {
+      background: var(--accent);
+    }
+
+    .marker-dot.delivery {
+      background: var(--primary);
+    }
+
+    .marker-dot.current {
+      background: var(--accent);
+      transform: scale(1.2);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <header class="header">
+      <div class="header-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/>
+          <circle cx="12" cy="10" r="3"/>
+        </svg>
+        RouteOptimizer
+      </div>
+      <div class="status-dot" id="statusDot"></div>
+    </header>
+
+    <div class="map-container">
+      <div id="map"></div>
+      
+      <div class="route-info-bar" id="routeInfoBar">
+        <div class="route-stat">
+          <div class="route-stat-value" id="totalDistance">-</div>
+          <div class="route-stat-label">Distancia</div>
+        </div>
+        <div class="route-stat-divider"></div>
+        <div class="route-stat">
+          <div class="route-stat-value" id="totalTime">-</div>
+          <div class="route-stat-label">Tiempo</div>
+        </div>
+        <div class="route-stat-divider"></div>
+        <div class="route-stat">
+          <div class="route-stat-value" id="totalStops">-</div>
+          <div class="route-stat-label">Paradas</div>
+        </div>
+      </div>
+
+      <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-spinner"></div>
+        <div class="loading-text" id="loadingText">Optimizando ruta...</div>
+      </div>
+    </div>
+
+    <div class="bottom-panel" id="bottomPanel">
+      <div class="panel-handle"></div>
+      <div class="panel-content">
+        <div id="inputSection">
+          <div class="input-section">
+            <div class="input-label">Agregar dirección</div>
+            <div class="address-input-wrapper">
+              <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                <circle cx="12" cy="10" r="3"/>
+              </svg>
+              <input type="text" class="address-input" id="addressInput" placeholder="¿A dónde vas?" autocomplete="off">
+              <div class="autocomplete-dropdown" id="autocompleteDropdown"></div>
+            </div>
+          </div>
+
+          <div class="input-section">
+            <div class="input-label">Destinos (<span id="addressCount">0</span>)</div>
+            <div class="addresses-list" id="addressesList">
+              <div class="empty-state">
+                <div class="empty-state-icon">📍</div>
+                Agrega destinos para crear tu ruta
+              </div>
+            </div>
+          </div>
+
+          <button class="btn-optimize" id="btnOptimize" onclick="optimizeRoute()">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/>
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+            </svg>
+            Optimizar Ruta
+          </button>
+        </div>
+
+        <div class="copilot-panel" id="copilotPanel">
+          <div class="copilot-header">
+            <div class="copilot-title">Siguiente Entrega</div>
+            <button class="copilot-close" onclick="exitCopilot()">✕</button>
+          </div>
+
+          <div class="next-stop-card">
+            <div class="next-stop-label">Dirección</div>
+            <div class="next-stop-address" id="nextStopAddress">-</div>
+            <div class="next-stop-stats">
+              <div class="next-stop-stat">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/>
+                </svg>
+                <span id="nextStopDistance">-</span>
+              </div>
+              <div class="next-stop-stat">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"/>
+                  <polyline points="12 6 12 12 16 14"/>
+                </svg>
+                <span id="nextStopTime">-</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="copilot-actions">
+            <button class="btn-deliver" onclick="markDelivered()">✓ Entrega Completada</button>
+            <button class="btn-recalc" onclick="reoptimize()">↻</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const API_URL = 'http://localhost:3001';
+    
+    let map;
+    let markers = [];
+    let routeLine = null;
+    let addresses = [];
+    let currentRoute = [];
+    let completedIndices = [];
+    let currentIndex = 0;
+    let userLocation = null;
+    let autocompleteTimeout = null;
+
+    function initMap() {
+      map = L.map('map', {
+        zoomControl: false,
+        attributionControl: false
+      }).setView([19.4326, -99.1332], 12);
+      
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        maxZoom: 19
+      }).addTo(map);
+
+      L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            map.setView([userLocation.lat, userLocation.lng], 14);
+          },
+          () => { console.log('No se pudo obtener ubicación'); }
+        );
+      }
+    }
+
+    function createMarker(coords, type = 'delivery') {
+      const markerHtml = `<div class="marker-dot ${type}"></div>`;
+      const icon = L.divIcon({
+        className: 'custom-marker',
+        html: markerHtml,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+      return L.marker([coords.lat, coords.lng], { icon });
+    }
+
+    async function searchAddresses(query) {
+      if (!query || query.length < 3) {
+        document.getElementById('autocompleteDropdown').classList.remove('active');
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_URL}/api/geocode?address=${encodeURIComponent(query)}`);
+        const results = await response.json();
+        
+        if (results.suggestions && results.suggestions.length > 0) {
+          showAutocomplete(results.suggestions);
+        }
+      } catch (error) {
+        console.log('Autocomplete error:', error);
+      }
+    }
+
+    function showAutocomplete(suggestions) {
+      const dropdown = document.getElementById('autocompleteDropdown');
+      dropdown.innerHTML = suggestions.map(s => `
+        <div class="autocomplete-item" onclick="selectAutocomplete('${s.address.replace(/'/g, "\\'")}')">
+          <div class="autocomplete-item-text">${s.address}</div>
+        </div>
+      `).join('');
+      dropdown.classList.add('active');
+    }
+
+    function selectAutocomplete(address) {
+      addAddress(address);
+      document.getElementById('autocompleteDropdown').classList.remove('active');
+    }
+
+    document.getElementById('addressInput').addEventListener('input', (e) => {
+      clearTimeout(autocompleteTimeout);
+      autocompleteTimeout = setTimeout(() => {
+        searchAddresses(e.target.value);
+      }, 300);
+    });
+
+    document.getElementById('addressInput').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        const value = e.target.value.trim();
+        if (value) {
+          addAddress(value);
+          e.target.value = '';
+          document.getElementById('autocompleteDropdown').classList.remove('active');
+        }
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.address-input-wrapper')) {
+        document.getElementById('autocompleteDropdown').classList.remove('active');
+      }
+    });
+
+    function addAddress(address) {
+      addresses.push(address);
+      document.getElementById('addressInput').value = '';
+      renderAddresses();
+      updateOptimizeButton();
+    }
+
+    function renderAddresses() {
+      const list = document.getElementById('addressesList');
+      document.getElementById('addressCount').textContent = addresses.length;
+
+      if (addresses.length === 0) {
+        list.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-state-icon">📍</div>
+            Agrega destinos para crear tu ruta
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = addresses.map((addr, i) => `
+        <div class="address-item">
+          <div class="address-number">${i + 1}</div>
+          <div class="address-text">${addr}</div>
+          <button class="address-delete" onclick="removeAddress(${i})">×</button>
+        </div>
+      `).join('');
+    }
+
+    function removeAddress(index) {
+      addresses.splice(index, 1);
+      renderAddresses();
+      updateOptimizeButton();
+    }
+
+    function updateOptimizeButton() {
+      const btn = document.getElementById('btnOptimize');
+      btn.disabled = addresses.length === 0;
+    }
+
+    function showLoading(text = 'Optimizando ruta...') {
+      document.getElementById('loadingText').textContent = text;
+      document.getElementById('loadingOverlay').classList.add('active');
+    }
+
+    function hideLoading() {
+      document.getElementById('loadingOverlay').classList.remove('active');
+    }
+
+    async function optimizeRoute() {
+      if (addresses.length === 0) return;
+
+      showLoading('Optimizando ruta...');
+
+      try {
+        const payload = { addresses };
+        if (userLocation) {
+          payload.startLocation = userLocation;
+        }
+
+        const response = await fetch(`${API_URL}/api/optimize`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+          const err = await response.json();
+          throw new Error(err.error);
+        }
+
+        const data = await response.json();
+        currentRoute = data.route;
+        completedIndices = [];
+        currentIndex = 0;
+
+        renderRoute(data);
+        showRouteInfo(data);
+        showCopilot(data);
+        
+      } catch (error) {
+        alert('Error: ' + error.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function renderRoute(data) {
+      markers.forEach(m => map.removeLayer(m));
+      markers = [];
+      
+      if (routeLine) {
+        map.removeLayer(routeLine);
+      }
+
+      currentRoute.forEach((point, i) => {
+        const type = i === 0 ? 'start' : (i === currentIndex ? 'current' : 'delivery');
+        const marker = createMarker(point, type)
+          .addTo(map)
+          .bindPopup(`<b>Parada ${i + 1}</b><br>${point.address || 'Inicio'}`);
+        markers.push(marker);
+      });
+
+      if (data.geometry) {
+        routeLine = L.geoJSON(data.geometry, {
+          style: { color: '#06c167', weight: 5, opacity: 0.8 }
+        }).addTo(map);
+        
+        map.fitBounds(routeLine.getBounds(), { padding: [50, 50] });
+      }
+    }
+
+    function showRouteInfo(data) {
+      document.getElementById('totalDistance').textContent = formatDistance(data.totalDistance);
+      document.getElementById('totalTime').textContent = formatTime(data.totalTime);
+      document.getElementById('totalStops').textContent = data.route.length;
+      document.getElementById('routeInfoBar').classList.add('active');
+    }
+
+    function showCopilot(data) {
+      document.getElementById('inputSection').style.display = 'none';
+      document.getElementById('copilotPanel').classList.add('active');
+      updateCopilotInfo();
+    }
+
+    function updateCopilotInfo() {
+      if (currentRoute.length === 0 || currentIndex >= currentRoute.length) {
+        return;
+      }
+
+      const next = currentRoute[currentIndex];
+      document.getElementById('nextStopAddress').textContent = next.address || 'Punto de entrega';
+      
+      if (currentIndex < currentRoute.length - 1) {
+        const next2 = currentRoute[currentIndex + 1];
+        const dist = calculateDistance(next, next2);
+        document.getElementById('nextStopDistance').textContent = formatDistance(dist);
+        document.getElementById('nextStopTime').textContent = formatTime(dist / 8.3);
+      } else {
+        document.getElementById('nextStopDistance').textContent = 'Última';
+        document.getElementById('nextStopTime').textContent = '-';
+      }
+    }
+
+    function formatDistance(meters) {
+      if (!meters || meters < 1000) return `${Math.round(meters || 0)}m`;
+      return `${(meters / 1000).toFixed(1)}km`;
+    }
+
+    function formatTime(seconds) {
+      if (!seconds) return '0min';
+      const mins = Math.round(seconds / 60);
+      if (mins < 60) return `${mins}min`;
+      const hours = Math.floor(mins / 60);
+      const remainingMins = mins % 60;
+      return `${hours}h ${remainingMins}min`;
+    }
+
+    function calculateDistance(p1, p2) {
+      const R = 6371e3;
+      const φ1 = p1.lat * Math.PI/180;
+      const φ2 = p2.lat * Math.PI/180;
+      const Δφ = (p2.lat-p1.lat) * Math.PI/180;
+      const Δλ = (p2.lng-p1.lng) * Math.PI/180;
+      const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                Math.cos(φ1) * Math.cos(φ2) *
+                Math.sin(Δλ/2) * Math.sin(Δλ/2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      return R * c;
+    }
+
+    async function markDelivered() {
+      if (currentIndex >= currentRoute.length) {
+        alert('¡Todas las entregas completadas! 🎉');
+        exitCopilot();
+        return;
+      }
+
+      completedIndices.push(currentIndex);
+      
+      if (currentIndex < currentRoute.length) {
+        currentIndex++;
+      }
+
+      if (currentIndex >= currentRoute.length) {
+        alert('¡Todas las entregas completadas! 🎉');
+        exitCopilot();
+        return;
+      }
+
+      await reoptimize();
+    }
+
+    async function reoptimize() {
+      const remainingPoints = currentRoute.filter((_, i) => !completedIndices.includes(i));
+      
+      if (remainingPoints.length === 0) {
+        alert('¡Todas las entregas completadas!');
+        exitCopilot();
+        return;
+      }
+
+      showLoading('Recalculando...');
+
+      try {
+        const response = await fetch(`${API_URL}/api/reoptimize`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            points: remainingPoints,
+            completedIndices: []
+          })
+        });
+
+        const data = await response.json();
+        currentRoute = data.route;
+        
+        renderRoute(data);
+        updateCopilotInfo();
+        
+      } catch (error) {
+        alert('Error: ' + error.message);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function exitCopilot() {
+      currentRoute = [];
+      completedIndices = [];
+      currentIndex = 0;
+      
+      markers.forEach(m => map.removeLayer(m));
+      markers = [];
+      if (routeLine) {
+        map.removeLayer(routeLine);
+        routeLine = null;
+      }
+
+      document.getElementById('inputSection').style.display = 'block';
+      document.getElementById('copilotPanel').classList.remove('active');
+      document.getElementById('routeInfoBar').classList.remove('active');
+    }
+
+    initMap();
+    updateOptimizeButton();
+  </script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+# CONTEXTO - RouteMaster Pro
+**CEO Briefing | 18/03/2026**
+
+---
+
+## ✅ APP OPERATIVA - PUERTO 3000
+
+### Estructura
+```
+E:\Tansporte_IA\
+├── server.js          # Backend Node.js (puerto 3000)
+├── public/
+│   └── index.html     # Frontend moderno
+└── package.json
+```
+
+---
+
+## 🏗️ BACKEND (server.js)
+
+### Endpoints
+| Endpoint | Método | Descripción |
+|----------|--------|-------------|
+| `/health` | GET | Estado del servidor |
+| `/api/search?q=` | GET | Autocompletado (Nominatim MX) |
+| `/api/optimize` | POST | Optimiza ruta TSP |
+| `/api/reoptimize` | POST | Recalcula para copiloto |
+
+### Algoritmo
+- **Nearest Neighbor + 2-opt** para TSP
+- **OSRM** para rutas reales de conducción
+- Distancias reales en metros, tiempos en segundos
+
+### APIs
+- Nominatim: `nominatim.openstreetmap.org`
+- OSRM: `router.project-osrm.org`
+
+---
+
+## 🎨 FRONTEND (public/index.html)
+
+### Diseño UX (tipo Uber/Didi)
+- **Header** arriba con logo y estado
+- **Mapa** en el centro (Leaflet + CartoDB)
+- **Panel inferior** con:
+  - Input de dirección con autocompletado
+  - Lista de destinos agregados
+  - Botón "Optimizar y Ver Ruta"
+  - **Se puede ocultar/mostrar** el panel arrastrando
+
+### Flujo de uso:
+1. Escribir dirección → aparecen sugerencias
+2. Click en sugerencia → se agrega a la lista
+3. Agregar más direcciones
+4. Click "Optimizar" → **MUESTRA ORDEN DE VISITA (1, 2, 3...)**
+5. Ver ruta en mapa siguiendo calles reales
+6. "Marcar Entregada" para avanzar
+
+### Características:
+- Marcadores numerados (A=Inicio, 1,2,3=Paradas)
+- Línea de ruta verde siguiendo caminos reales
+- Barra de info flotante (distancia, tiempo, paradas)
+- Progreso de entregas
+- Toast notifications
+
+---
+
+## 🚀 PARA EJECUTAR
+
+```bash
+cd E:\Tansporte_IA
+node server.js
+# Abrir http://localhost:3000
+```
+
+---
+
+## 📊 TESTS VALIDADOS
+
+| Test | Resultado |
+|------|-----------|
+| `/health` | ✓ OK |
+| `/api/search` | ✓ 6 sugerencias MX |
+| `/api/optimize` | ✓ Ruta con geometry |
+
+---
+
+## 🔧 PROBLEMAS RESUELTOS
+
+1. **Orden de rutas** → Ahora muestra lista numerada clara (1, 2, 3...)
+2. **Panel difícil** → Ahora tiene botón para ocultar/mostrar
+3. **UX fluida** → Como Uber/Didi: input arriba, mapa centro, controles abajo
+
+---
+
+## 🎯 PENDIENTE
+
+- [ ] Exportar a Google Maps/Waze
+- [ ] Historial de rutas
+- [ ] PWA móvil
+- [ ] Múltiples repartidores
